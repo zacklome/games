@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Word Search Puzzle - Lojistik</title>
+<style>
+body { font-family: Arial, sans-serif; text-align: center; margin: 20px; }
+table { border-collapse: collapse; margin: 20px auto; user-select: none; }
+td { width: 30px; height: 30px; text-align: center; vertical-align: middle;
+     border: 1px solid #ccc; font-weight: bold; font-size: 16px; cursor: pointer; }
+.selected { background: lightblue; }
+.found { background: lightgreen !important; }
+ul { list-style: none; padding: 0; }
+li { margin: 5px; font-size: 16px; }
+.done { text-decoration: line-through; color: gray; }
+#timer { font-size: 18px; margin: 10px; font-weight: bold; }
+#scoreboard { margin-top: 20px; }
+#scoreboard table { margin: 0 auto; border-collapse: collapse; }
+#scoreboard td, #scoreboard th { border: 1px solid #ccc; padding: 5px 10px; }
+</style>
+</head>
+<body>
+<h2>Kelime Avı - Lojistik Terimleri</h2>
+<div id="timer">⏱ 0 sn</div>
+<div id="grid"></div>
+<h3>Bulunacak Kelimeler</h3>
+<ul id="wordList"></ul>
+<h3 id="result"></h3>
+<div id="scoreboard">
+<h3>🏆 Skor Tablosu</h3>
+<table>
+<thead><tr><th>Oyuncu</th><th>Süre (sn)</th></tr></thead>
+<tbody id="scores"></tbody>
+</table>
+</div>
+
+<script>
+const words = [
+"IRSALIYE","IHRACAT","CMR","DEPOLAMA","KONTEYNER",
+"NAVLUN","TESLIMAT","SEVKIYAT","PALET","AMBALAJ"
+];
+const size = 12;
+const grid = Array.from({ length: size }, () => Array(size).fill(""));
+let foundWords = new Set();
+
+const directions = [
+{ dx: 1, dy: 0 }, { dx: -1, dy: 0 },
+{ dx: 0, dy: 1 }, { dx: 0, dy: -1 }
+];
+
+function getRandomDirection() { return directions[Math.floor(Math.random() * directions.length)]; }
+
+function canPlaceWord(word, x, y, dir) {
+  for (let i = 0; i < word.length; i++) {
+    const nx = x + dir.dx*i, ny = y + dir.dy*i;
+    if(nx<0 || nx>=size || ny<0 || ny>=size) return false;
+    if(grid[ny][nx]!=="" && grid[ny][nx]!==word[i]) return false;
+  }
+  return true;
+}
+
+function placeWord(word){
+  let placed=false;
+  while(!placed){
+    const dir=getRandomDirection();
+    const x=Math.floor(Math.random()*size);
+    const y=Math.floor(Math.random()*size);
+    if(canPlaceWord(word,x,y,dir)){
+      for(let i=0;i<word.length;i++) grid[y+dir.dy*i][x+dir.dx*i]=word[i];
+      placed=true;
+    }
+  }
+}
+
+words.forEach(placeWord);
+
+for(let y=0;y<size;y++){
+  for(let x=0;x<size;x++){
+    if(grid[y][x]==="") grid[y][x]=String.fromCharCode(65+Math.floor(Math.random()*26));
+  }
+}
+
+const table=document.createElement("table");
+const cells=[];
+for(let y=0;y<size;y++){
+  const row=document.createElement("tr");
+  cells[y]=[];
+  for(let x=0;x<size;x++){
+    const cell=document.createElement("td");
+    cell.textContent=grid[y][x];
+    cell.dataset.x=x;
+    cell.dataset.y=y;
+    row.appendChild(cell);
+    cells[y][x]=cell;
+  }
+  table.appendChild(row);
+}
+document.getElementById("grid").appendChild(table);
+
+const wordListEl=document.getElementById("wordList");
+words.forEach(w=>{
+  const li=document.createElement("li");
+  li.textContent=w;
+  li.id="word-"+w;
+  wordListEl.appendChild(li);
+});
+
+let selecting=false, startCell=null, selectedCells=[];
+table.addEventListener("mousedown",e=>{
+  if(e.target.tagName==="TD"){ selecting=true; startCell=e.target; clearSelection(); selectCell(startCell); }
+});
+table.addEventListener("mouseover",e=>{
+  if(selecting && e.target.tagName==="TD"){ clearSelection(); selectedCells=getCellsBetween(startCell,e.target); selectedCells.forEach(c=>c.classList.add("selected")); }
+});
+table.addEventListener("mouseup",()=>{
+  if(selecting){ checkSelection(); selecting=false; startCell=null; selectedCells=[]; }
+});
+
+function selectCell(cell){ selectedCells.push(cell); cell.classList.add("selected"); }
+function clearSelection(){ selectedCells.forEach(c=>c.classList.remove("selected")); selectedCells=[]; }
+
+function getCellsBetween(start,end){
+  const x1=+start.dataset.x,y1=+start.dataset.y,x2=+end.dataset.x,y2=+end.dataset.y;
+  const dx=Math.sign(x2-x1), dy=Math.sign(y2-y1);
+  const cellsBetween=[];
+  let x=x1,y=y1;
+  while(true){
+    cellsBetween.push(cells[y][x]);
+    if(x===x2 && y===y2) break;
+    x+=dx; y+=dy;
+    if(x<0 || y<0 || x>=size || y>=size) break;
+  }
+  return cellsBetween;
+}
+
+function checkSelection(){
+  const word=selectedCells.map(c=>c.textContent).join("");
+  const reversed=word.split("").reverse().join("");
+  if(words.includes(word) || words.includes(reversed)){
+    selectedCells.forEach(c=>c.classList.add("found"));
+    const foundWord=words.includes(word)?word:reversed;
+    document.getElementById("word-"+foundWord).classList.add("done");
+    foundWords.add(foundWord);
+    if(foundWords.size===words.length){
+      clearInterval(timerInterval);
+      // SharePoint kullanıcı adını al
+      const player = _spPageContextInfo ? _spPageContextInfo.userDisplayName : "Anonim";
+      saveScore(player, seconds);
+      loadScores();
+      document.getElementById("result").textContent=`🎉 Tebrikler ${player}! Tüm kelimeleri ${seconds} saniyede buldun.`;
+    }
+  } else clearSelection();
+}
+
+let seconds=0;
+const timerEl=document.getElementById("timer");
+const timerInterval=setInterval(()=>{ seconds++; timerEl.textContent="⏱ "+seconds+" sn"; },1000);
+
+function saveScore(name,time){
+  const scores=JSON.parse(localStorage.getItem("scores")||"[]");
+  scores.push({name,time});
+  scores.sort((a,b)=>a.time-b.time);
+  localStorage.setItem("scores",JSON.stringify(scores));
+}
+
+function loadScores(){
+  const scores=JSON.parse(localStorage.getItem("scores")||"[]");
+  const tbody=document.getElementById("scores");
+  tbody.innerHTML="";
+  scores.forEach(s=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${s.name}</td><td>${s.time}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+loadScores();
+</script>
+</body>
+</html>
